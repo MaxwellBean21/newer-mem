@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hoehn WIP Site — Memos (Cloud-Ready)</title>
+  <meta name="description" content="A super‑simple memo board with optional Firebase sync. Works offline via localStorage; flip to cloud when you add config." />
+  <meta name="theme-color" content="#f7f6f2" />
+  <style>
+    :root{
+      --bg:#f7f6f2; --card:#ffffff; --ink:#222; --muted:#6b7280; --line:#e5e7eb; --accent:#0f766e; --accent-2:#115e59; --warn:#b91c1c; --radius:16px; --shadow:0 12px 30px rgba(0,0,0,.08);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;display:grid;grid-template-rows:auto 1fr auto;min-height:100dvh}
+    header{position:sticky;top:0;z-index:10;backdrop-filter:blur(6px);background:linear-gradient(180deg,#f7f6f2e6,#f7f6f200);border-bottom:1px solid var(--line)}
+    .wrap{max-width:980px;margin:0 auto;padding:14px clamp(12px,3vw,22px)}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:36px;height:36px;border-radius:10px;background:conic-gradient(from 0deg,#94d2bd,#e9d8a6,#f4a261,#94d2bd);box-shadow:var(--shadow)}
+    .title{font-weight:900;letter-spacing:.3px}
+    .muted{color:var(--muted)}
+    main{padding:16px 0 28px}
+    .grid{display:grid;gap:16px;grid-template-columns:1fr .9fr}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:clamp(14px,3vw,22px)}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:800;cursor:pointer;padding:10px 14px;border-radius:12px;transition:background .15s,border-color .15s,transform .05s}
+    .btn:hover{background:#fafafa}.btn:active{transform:translateY(1px) scale(.99)}
+    .btn.primary{background:var(--accent);color:#fff;border-color:transparent}.btn.primary:hover{background:var(--accent-2)}
+    .btn.danger{background:#fff;color:var(--warn);border-color:#f3d2d2}.btn.ghost{background:transparent}
+    input[type="text"], textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;color:var(--ink);font:inherit}
+    textarea{min-height:140px;resize:vertical}label{font-weight:700;font-size:.9rem}
+    .memo{border:1px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px}
+    .memo h4{margin:.1rem 0 .35rem 0}.memo .meta{font-size:.85rem;color:var(--muted)}
+    .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-weight:700}
+    .tag{font-family:var(--mono);font-size:.8rem;opacity:.8}
+    .tools{display:flex;gap:8px;align-items:center}.tools .btn{padding:6px 10px}
+    footer{border-top:1px solid var(--line);color:var(--muted)}a{color:var(--accent);text-decoration:none}
+    .note{font-size:.85rem;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <div class="title">Hoehn WIP Site</div>
+        <div class="muted" style="font-size:.95rem">Post memos. Works offline. <strong>Optional cloud sync</strong> when you add Firebase config.</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="grid">
+      <!-- Composer -->
+      <section class="card" aria-labelledby="compose-title">
+        <h2 id="compose-title" style="margin-top:0">New Memo</h2>
+        <div class="row" style="gap:12px">
+          <div style="flex:2; min-width: 220px">
+            <label for="title">Title</label>
+            <input id="title" type="text" placeholder="e.g., Kitchen prep checklist, UI todo, marketing angle" />
+          </div>
+          <div style="flex:1; min-width: 180px">
+            <label for="tags">Tags (comma‑sep)</label>
+            <input id="tags" type="text" placeholder="ops, game, ideas" />
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <label for="body">Details</label>
+          <textarea id="body" placeholder="Write your memo…"></textarea>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary" id="saveBtn">Save memo</button>
+          <button class="btn" id="clearBtn" title="Clear fields">Clear</button>
+          <span class="muted" id="savedHint" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <!-- Sidebar: filters & cloud switch -->
+      <aside class="card" aria-labelledby="filter-title">
+        <h3 id="filter-title" style="margin-top:0">Search & Tools</h3>
+        <input id="search" type="text" placeholder="Search title, body, #tag" />
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="showAllBtn">Show all</button>
+          <button class="btn" id="showPinnedBtn">Pinned</button>
+        </div>
+        <hr style="border:0; border-top:1px solid var(--line); margin:14px 0"/>
+        <h4 style="margin:.2rem 0">Cloud Sync</h4>
+        <p class="note">Add your <strong>Firebase config</strong> JSON below and click <em>Enable Cloud</em>. Otherwise the app stays local‑only.</p>
+        <textarea id="fbConfig" placeholder='{"apiKey":"…","authDomain":"…","projectId":"…","appId":"…"}' style="min-height:90px"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="enableCloudBtn">Enable Cloud</button>
+          <button class="btn" id="disableCloudBtn">Disable Cloud</button>
+          <span class="muted" id="cloudState"></span>
+        </div>
+        <hr style="border:0; border-top:1px solid var(--line); margin:14px 0"/>
+        <div class="row">
+          <button class="btn" id="exportBtn">Export (.json)</button>
+          <label for="importFile" class="btn ghost" style="cursor:pointer">Import…</label>
+          <input id="importFile" type="file" accept="application/json" style="display:none" />
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn danger" id="purgeBtn" title="Delete ALL memos">Delete all</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Memo list -->
+    <section class="card" style="margin-top:16px" aria-labelledby="list-title">
+      <div class="row" style="justify-content:space-between; align-items:baseline">
+        <h2 id="list-title" style="margin:0">Memos</h2>
+        <div class="pill"><span id="count">0</span> total • <span id="mode">Local</span></div>
+      </div>
+      <div id="list" style="display:grid; gap:10px; margin-top:12px"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">© <span id="year"></span> Hoehn WIP — Local by default. Add Firebase to sync between devices.</div>
+  </footer>
+
+  <!-- App logic: local first, optional Firebase sync -->
+  <script type="module">
+    // Optional Firebase (load lazily when enabling cloud)
+    let fb = { app:null, auth:null, db:null, user:null, unsub:null };
+
+    // --- Storage keys
+    const SKEY = 'hoehn-wip-memos-v2';
+    const CLOUD_CFG_KEY = 'hoehn-wip-firebase-config';
+
+    // --- State
+    const st = { memos: [], filterPinned:false, query:'', cloud:false };
+
+    // --- DOM
+    const $ = id => document.getElementById(id);
+    const el = {
+      title: $('title'), tags: $('tags'), body: $('body'), saveBtn: $('saveBtn'), clearBtn: $('clearBtn'), savedHint: $('savedHint'),
+      search: $('search'), showAllBtn: $('showAllBtn'), showPinnedBtn: $('showPinnedBtn'),
+      list: $('list'), count: $('count'), purgeBtn: $('purgeBtn'), year: $('year'), exportBtn: $('exportBtn'), importFile: $('importFile'),
+      fbConfig: $('fbConfig'), enableCloudBtn: $('enableCloudBtn'), disableCloudBtn: $('disableCloudBtn'), cloudState: $('cloudState'), mode: $('mode'),
+    };
+
+    // --- Utils
+    const uid = () => Math.random().toString(36).slice(2)+Date.now().toString(36);
+    const nowISO = () => new Date().toISOString();
+    const fmtDate = iso => new Date(iso).toLocaleString();
+    const escapeHtml = s => s.replace(/[&<>\"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+    const debounce = (fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+    const toast = msg=>{const n=document.createElement('div');n.textContent=msg;n.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 12px;border-radius:10px;box-shadow:var(--shadow);z-index:50';document.body.appendChild(n);setTimeout(()=>n.remove(),1200)};
+
+    // --- Local mode
+    function localLoad(){ try{ st.memos = JSON.parse(localStorage.getItem(SKEY)||'[]'); }catch{ st.memos=[]; } render(); }
+    function localSave(){ localStorage.setItem(SKEY, JSON.stringify(st.memos)); el.savedHint.textContent='Saved ✔'; setTimeout(()=>el.savedHint.textContent='', 1000); }
+
+    // --- Cloud mode (Firebase Firestore) ----------------------------------
+    async function enableCloud(){
+      try{
+        const cfgText = el.fbConfig.value.trim() || localStorage.getItem(CLOUD_CFG_KEY)||'';
+        if (!cfgText) return toast('Paste Firebase config JSON first.');
+        const cfg = JSON.parse(cfgText);
+        // Dynamically import Firebase modules
+        const [{ initializeApp }, { getAuth, signInAnonymously, onAuthStateChanged }, { getFirestore, collection, addDoc, setDoc, doc, onSnapshot, query, orderBy, updateDoc, deleteDoc, serverTimestamp } ] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js')
+        ]);
+        fb.initializeApp = initializeApp; fb.getAuth = getAuth; fb.signInAnonymously = signInAnonymously; fb.onAuthStateChanged = onAuthStateChanged;
+        fb.getFirestore = getFirestore; fb.collection = collection; fb.addDoc = addDoc; fb.setDoc = setDoc; fb.doc = doc; fb.onSnapshot = onSnapshot; fb.query = query; fb.orderBy = orderBy; fb.updateDoc = updateDoc; fb.deleteDoc = deleteDoc; fb.serverTimestamp = serverTimestamp;
+
+        fb.app = initializeApp(cfg);
+        fb.auth = getAuth(fb.app);
+        fb.db = getFirestore(fb.app);
+
+        await signInAnonymously(fb.auth);
+        onAuthStateChanged(fb.auth, (u)=>{ fb.user=u; });
+
+        // Subscribe to memos collection (shared board)
+        const q = fb.query(fb.collection(fb.db, 'memos'), fb.orderBy('updated', 'desc'));
+        if (fb.unsub) fb.unsub();
+        fb.unsub = fb.onSnapshot(q, snap => {
+          st.memos = snap.docs.map(d=>({ id:d.id, ...(d.data()) }));
+          render();
+        });
+
+        st.cloud = true; localStorage.setItem(CLOUD_CFG_KEY, cfgText);
+        el.cloudState.textContent = 'Cloud ON'; el.mode.textContent = 'Cloud'; toast('Cloud sync enabled');
+      }catch(e){ console.error(e); toast('Cloud failed: bad config? Check console.'); }
+    }
+
+    function disableCloud(){ if (fb.unsub) fb.unsub(); st.cloud=false; el.cloudState.textContent='Cloud OFF'; el.mode.textContent='Local'; toast('Cloud disabled'); }
+
+    async function cloudAdd(memo){
+      const ref = fb.collection(fb.db, 'memos');
+      await fb.addDoc(ref, { ...memo, created: fb.serverTimestamp(), updated: fb.serverTimestamp() });
+    }
+    async function cloudUpdate(id, patch){ await fb.updateDoc(fb.doc(fb.db,'memos',id), { ...patch, updated: fb.serverTimestamp() }); }
+    async function cloudDelete(id){ await fb.deleteDoc(fb.doc(fb.db,'memos',id)); }
+
+    // --- Render --------------------------------------------------------------
+    function matchesQuery(memo,q){ if(!q) return true; q=q.toLowerCase(); const inText=(memo.title+"
+"+memo.body).toLowerCase().includes(q); const tagHit=(memo.tags||[]).some(t=>('#'+t).toLowerCase().includes(q)); return inText||tagHit; }
+    function filtered(){ let arr=st.memos.slice(); if(st.filterPinned) arr=arr.filter(m=>m.pinned); if(st.query) arr=arr.filter(m=>matchesQuery(m,st.query)); arr.sort((a,b)=>(b.pinned - a.pinned) || (new Date(b.updated||b.created) - new Date(a.updated||a.created))); return arr; }
+
+    function render(){
+      const items = filtered();
+      el.count.textContent = st.memos.length;
+      el.list.innerHTML = '';
+      if(!items.length){ const empty=document.createElement('div'); empty.className='muted'; empty.textContent = st.cloud? 'No memos yet. Add one — it will sync to the cloud.' : 'No memos yet. Write something above and hit “Save memo”.'; el.list.appendChild(empty); return; }
+      items.forEach(m => el.list.appendChild(renderMemo(m)));
+    }
+
+    function renderMemo(m){
+      const card = document.createElement('div'); card.className='memo';
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between; align-items:start">
+          <div>
+            <h4 contenteditable="true" class="editable title">${escapeHtml(m.title||'Untitled')}</h4>
+            <div class="meta">Updated: ${escapeHtml(fmtDate(m.updated?.toDate? m.updated.toDate(): m.updated || m.created))}</div>
+          </div>
+          <div class="tools">
+            <button class="btn" data-act="pin">${m.pinned?'★ Pinned':'☆ Pin'}</button>
+            <button class="btn" data-act="copy">Copy</button>
+            <button class="btn danger" data-act="del">Delete</button>
+          </div>
+        </div>
+        <div class="body" contenteditable="true" style="white-space:pre-wrap; margin-top:8px">${escapeHtml(m.body||'')}</div>
+        <div class="row" style="margin-top:8px; justify-content:space-between">
+          <div class="row" style="gap:6px; flex-wrap:wrap">
+            ${(m.tags||[]).map(t=>`<span class="pill tag">#${escapeHtml(t)}</span>`).join('')}
+          </div>
+          <div class="muted" style="font-family: var(--mono); font-size:.82rem">${m.id||'local'}</div>
+        </div>`;
+
+      const tEl = card.querySelector('.editable.title');
+      const bEl = card.querySelector('.body');
+      const updateDebounced = debounce(async()=>{
+        const patch = { title: tEl.textContent.trim(), body: bEl.textContent.trim(), updated: nowISO() };
+        if (st.cloud && m.id){ await cloudUpdate(m.id, patch); }
+        else { m.title = patch.title; m.body = patch.body; m.updated = patch.updated; localSave(); render(); }
+      }, 400);
+      tEl.addEventListener('input', updateDebounced);
+      bEl.addEventListener('input', updateDebounced);
+
+      card.querySelector('[data-act="pin"]').onclick = async()=>{
+        if (st.cloud && m.id) await cloudUpdate(m.id, { pinned: !m.pinned });
+        else { m.pinned = !m.pinned; m.updated = nowISO(); localSave(); render(); }
+      };
+      card.querySelector('[data-act="copy"]').onclick = async()=>{
+        const txt = `${m.title}
+
+${m.body}
+
+Tags: ${(m.tags||[]).map(t=>'#'+t).join(' ')}`.trim();
+        try{ await navigator.clipboard.writeText(txt); toast('Copied'); }catch{ toast('Copy failed'); }
+      };
+      card.querySelector('[data-act="del"]').onclick = async()=>{
+        if (!confirm('Delete this memo?')) return;
+        if (st.cloud && m.id) await cloudDelete(m.id);
+        else { st.memos = st.memos.filter(x=>x!==m); localSave(); render(); }
+      };
+
+      return card;
+    }
+
+    // --- Events: composer & filters -----------------------------------------
+    $('saveBtn').onclick = async()=>{
+      const memo = { id: uid(), title: el.title.value.trim(), body: el.body.value.trim(), tags: parseTags(el.tags.value), pinned:false, created: nowISO(), updated: nowISO() };
+      if (!memo.title && !memo.body) { toast('Type a title or body first'); return; }
+      if (st.cloud) { await cloudAdd(memo); }
+      else { st.memos.push(memo); localSave(); render(); }
+      clearFields();
+    };
+    $('clearBtn').onclick = clearFields;
+    $('search').addEventListener('input', ()=>{ st.query = el.search.value.trim(); render(); });
+    $('showAllBtn').onclick = ()=>{ st.filterPinned=false; render(); };
+    $('showPinnedBtn').onclick = ()=>{ st.filterPinned=true; render(); };
+
+    $('purgeBtn').onclick = async()=>{
+      if (!confirm('Delete ALL memos?')) return;
+      if (st.cloud){ toast('For safety, bulk delete is local-only. Delete individual memos or do it in Firestore.'); }
+      else { st.memos=[]; localSave(); render(); }
+    };
+
+    $('exportBtn').onclick = ()=>{
+      const data = new Blob([JSON.stringify(st.memos, null, 2)], {type:'application/json'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(data);
+      a.download = `hoehn-wip-memos-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(a.href);
+    };
+    $('importFile').onchange = (ev)=>{
+      const file = ev.target.files[0]; if (!file) return; const reader=new FileReader(); reader.onload=()=>{ try{ const arr=JSON.parse(reader.result); if(Array.isArray(arr)){ st.memos=arr; localSave(); render(); toast('Imported'); } }catch{ toast('Import failed'); } }; reader.readAsText(file);
+    };
+
+    function parseTags(str){ return str.split(',').map(t=>t.trim()).filter(Boolean).slice(0,8); }
+    function clearFields(){ el.title.value=''; el.tags.value=''; el.body.value=''; }
+
+    // Cloud toggle buttons
+    el.enableCloudBtn.onclick = enableCloud;
+    el.disableCloudBtn.onclick = disableCloud;
+
+    // Init
+    el.year.textContent = new Date().getFullYear();
+    const savedCfg = localStorage.getItem(CLOUD_CFG_KEY); if (savedCfg) el.fbConfig.value = savedCfg;
+    localLoad(); // start in local mode
+  </script>
+</body>
+</html>
